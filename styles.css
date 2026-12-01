@@ -66,3 +66,5 @@ button:disabled{opacity:.5;cursor:not-allowed}
 .check input{width:20px;height:20px;margin-top:2px;flex:none}
 .muted{color:var(--muted);font-size:13px}
 a.btn{display:block;text-align:center;text-decoration:none;border-radius:14px;padding:13px 16px;font-weight:700;font-size:16px;color:#111;background:linear-gradient(135deg,var(--gold),#f59e0b);margin-top:12px}
+.oracle{text-align:left;border-color:#4c3fa3;background:linear-gradient(180deg,#221a55,#17123d)}
+.oracle .reading{color:var(--text);font-size:15.5px;line-height:1.6;white-space:pre-wrap}

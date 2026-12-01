@@ -83,6 +83,15 @@ async function supabaseApi() {
     updateSchedule: (gid, t, tz) => rpc("hm4_update_schedule", { gid, p_focus_time: t, p_tz: tz }),
     draws: (gid) => rpc("hm4_draws_for", { gid }),
     memberCount: (gid) => rpc("hm4_member_count", { gid }),
+    async oracle(gid) {
+      const r = await fetch(`${CFG.SUPABASE_URL}/functions/v1/hm4-oracle`, {
+        method: "POST", headers: { "Content-Type": "application/json", apikey: CFG.SUPABASE_ANON_KEY },
+        body: JSON.stringify({ token, gid }),
+      });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.error || "Oracle unavailable");
+      return j.reading;
+    },
     subscribe(gid, display, { onDraw, onPresence }) {
       this.unsubscribe();
       channel = sb.channel(`hm4:${gid}`, { config: { presence: { key: me.id } } });
@@ -143,6 +152,7 @@ function demoApi() {
     async updateSchedule(gid, t, tz) { const d = db(); const g = d.groups.find((x) => x.id === gid); g.focus_time = t; g.tz = tz; save(d); },
     async draws(gid) { return db().draws.filter((x) => x.group_id === gid).sort((a, b) => b.session_date.localeCompare(a.session_date)); },
     async memberCount() { return 1; },
+    async oracle() { throw new Error("PREMIUM_REQUIRED"); },
     subscribe(gid, me, { onPresence }) {
       clearInterval(timer);
       const tick = () => { const g = db().groups.find((x) => x.id === gid); const s = g && sessionInfo(g); const base = 1 + Math.floor(Math.random() * 3); onPresence({ online: base + (s?.open ? 6 : 0), focusing: s?.open ? Math.floor(Math.random() * 6) : 0 }); };
@@ -303,7 +313,9 @@ function renderGroup() {
       if (mode === "reveal") { stage.innerHTML = `<div class="orb"><span class="label">Combining…</span></div><p>Merging the group pulse…</p>`; revealNow(); }
       if (mode === "revealed") stage.innerHTML = `<p class="muted">Today's group number</p><div class="digits">${[...today.numbers].map((n) => `<div class="digit">${n}</div>`).join("")}</div>
         <p>${today.focuser_count} focused · ${today.pulse_count} pulses</p><button class="ghost" id="shareN">Share today's number</button>
+        <div class="card oracle" id="oracle"><span class="muted">🔮 Consulting the Hive Oracle…</span></div>
         <p class="muted">Next session in <span id="cd"></span></p>`;
+      if (mode === "revealed") loadOracle(g.id);
       $("#shareN") && ($("#shareN").onclick = () => shareNumber(today.numbers));
     }
     const cd = $("#cd");
@@ -326,6 +338,23 @@ function wireOrb() {
   orb.addEventListener("pointerup", up); orb.addEventListener("pointerleave", up); orb.addEventListener("pointercancel", up);
 }
 
+async function loadOracle(gid) {
+  const box = $("#oracle"); if (!box) return;
+  const teaser = () => {
+    box.innerHTML = `<strong>🔮 Hive Oracle</strong><p>Premium members get a mystical reading of the group's number every day — the vibe of each digit and a message for the crew.</p>` +
+      (CFG.PREMIUM_LINK && !DEMO ? `<a class="btn" href="${CFG.PREMIUM_LINK}?client_reference_id=${encodeURIComponent(api.uid)}" target="_blank" rel="noopener">Unlock with Premium · $2.99/mo</a>` : "");
+  };
+  if (!api.me?.premium) return teaser();
+  try {
+    const text = await api.oracle(gid);
+    box.innerHTML = `<strong>🔮 Hive Oracle</strong><p class="reading"></p><p class="muted">For entertainment only.</p>`;
+    box.querySelector(".reading").textContent = text;
+  } catch (e) {
+    if (/PREMIUM/.test(e.message)) return teaser();
+    box.innerHTML = `<strong>🔮 Hive Oracle</strong><p class="muted"></p>`; box.querySelector("p").textContent = e.message;
+  }
+}
+
 async function revealNow() {
   if (state.revealing) return; state.revealing = true;
   try { await api.revealDraw(state.group.id); state.draws = await api.draws(state.group.id); renderGroup(); }
@@ -343,10 +372,10 @@ const shareNumber = (n) => share({ title: "Hivemind 4", text: `Our hivemind focu
 // ---------- Premium ----------
 function premiumCard() {
   if (!api?.me) return "";
-  if (api.me.premium) return `<div class="card"><span class="badge straight">★ PREMIUM</span> <span class="muted">Unlimited groups unlocked${api.me.premium_until ? ` · renews by ${String(api.me.premium_until).slice(0, 10)}` : ""}</span></div>`;
+  if (api.me.premium) return `<div class="card"><span class="badge straight">★ PREMIUM</span> <span class="muted">Oracle + unlimited groups unlocked${api.me.premium_until ? ` · renews by ${String(api.me.premium_until).slice(0, 10)}` : ""}</span></div>`;
   if (!CFG.PREMIUM_LINK || DEMO) return "";
   return `<div class="card" id="upgrade"><strong>Hivemind 4 Premium · $2.99/mo</strong>
-    <p>Run unlimited groups (free accounts run 1) and get a ★ badge in every session. Cancel anytime.</p>
+    <p>🔮 A daily Hive Oracle reading of your group's number, unlimited groups (free runs 1), and a ★ badge. Cancel anytime.</p>
     <a class="btn" id="buy" href="#" target="_blank" rel="noopener">Upgrade to Premium</a>
     <button class="ghost" id="chk">I already paid — refresh</button></div>`;
 }

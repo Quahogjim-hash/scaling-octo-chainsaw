@@ -22,6 +22,8 @@ To add a state, add it to `STATES` in `app.js` **and** to the `state in (...)` c
 - **Payments:** Stripe product "Hivemind 4 Premium" at $2.99/mo (Stripe Tax on, SaaS personal-use code). Payment link: https://buy.stripe.com/9B65kw1Ia9bc9k0aieco00k
 - **Webhook:** edge function `hm4-stripe-webhook`, which activates, renews and cancels Premium. It needs the secret `HM4_STRIPE_WEBHOOK_SECRET` set in Supabase → Edge Functions → Secrets. The value is the signing secret of the "Hivemind 4 Premium" endpoint in Stripe → Developers → Webhooks.
 
+- **Hive Oracle (Premium):** edge function `hm4-oracle` calls Kimi K3 (`api.moonshot.ai`), caching one reading per group per day in `hm4_oracles`. It needs the secret `HM4_KIMI_API_KEY`. Optional overrides: `HM4_KIMI_MODEL` and `HM4_KIMI_URL`.
+
 ## Deploy the site (static)
 - GitHub Pages: push this folder to a repo and turn on Pages (from the `main` branch, at the root).
 - After that, replace `https://YOUR-DOMAIN.com/` in `index.html` with the real URL so link previews show the image.
