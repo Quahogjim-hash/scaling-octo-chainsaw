@@ -1,0 +1,10 @@
+{
+  "name": "Hivemind 4",
+  "short_name": "Hivemind 4",
+  "description": "A daily group focus ritual that turns your collective pulse into a shared 4-digit number.",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#0b0820",
+  "theme_color": "#0b0820",
+  "icons": [{ "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }]
+}
