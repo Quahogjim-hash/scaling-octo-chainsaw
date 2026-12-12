@@ -1,0 +1,18 @@
+# Wakes the Kimi + Grok promo team 3x a day (≈10am, 3pm, 8pm Eastern).
+# Also keeps the free Supabase backend from hibernating.
+name: Hivemind 4 promo team
+on:
+  schedule:
+    - cron: "5 15 * * *"   # ~10:05am ET
+    - cron: "5 20 * * *"   # ~3:05pm ET
+    - cron: "5 1 * * *"    # ~8:05pm ET
+  workflow_dispatch: {}
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Run promo team
+        run: |
+          curl -sS -X POST "https://nkemjpghqwhibaieakml.supabase.co/functions/v1/hm4-promo" \
+            -H "Content-Type: application/json" -d '{}' --max-time 150 | head -c 4000
