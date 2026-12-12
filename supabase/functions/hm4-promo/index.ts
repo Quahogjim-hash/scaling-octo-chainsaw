@@ -59,13 +59,18 @@ async function write(who: "kimi" | "grok", system: string, user: string, maxToke
   return text;
 }
 
+// X charges far more for posts that contain a link, so by default X posts carry no URL
+// ("link in bio"). Set X_INCLUDE_LINK=true to include it.
+const X_LINK = env("X_INCLUDE_LINK") === "true";
 function fitX(text: string) {
-  let t = text.includes(APP_URL) ? text : `${text.trim()}\n${APP_URL}`;
-  // X counts any URL as 23 chars
+  let t = text.replace(/https?:\/\/\S+/g, "").replace(/[ \t]+\n/g, "\n").trim();
+  if (X_LINK) t = `${t}\n${APP_URL}`;
+  else if (!/link in bio/i.test(t)) t = `${t}\nLink in bio 🔮`;
   const len = (s: string) => s.replace(/https?:\/\/\S+/g, "x".repeat(23)).length;
   while (len(t) > 280) {
-    const body = t.replace(APP_URL, "").trim();
-    t = body.slice(0, body.length - (len(t) - 280) - 2).trimEnd() + "…\n" + APP_URL;
+    const tail = X_LINK ? `\n${APP_URL}` : "\nLink in bio 🔮";
+    const body = t.slice(0, t.length - tail.length);
+    t = body.slice(0, body.length - (len(t) - 280) - 2).trimEnd() + "…" + tail;
   }
   return t;
 }
@@ -136,7 +141,7 @@ Deno.serve(async (req) => {
 
   const tasks: Promise<void>[] = [];
   if (cfg.x || dry) tasks.push(job("x", xWriter,
-    async () => fitX(await write(xWriter, `You are ${xWriter === "grok" ? "Grok" : "Kimi"}, writing ONE post for X (Twitter) for this product.\n${BRIEF}\nFormat: plain text, under 230 characters before the link, punchy, include ${APP_URL}. No quotes around it.`,
+    async () => fitX(await write(xWriter, `You are ${xWriter === "grok" ? "Grok" : "Kimi"}, writing ONE post for X (Twitter) for this product.\n${BRIEF}\nFormat: plain text, under 240 characters, punchy. ${X_LINK ? `Include ${APP_URL}.` : 'Do NOT include any URL; end with "Link in bio 🔮".'} No quotes around it.`,
       `Angle for this post: ${angle}.${avoid}`, 400)),
     (t) => postX(t)));
   if (cfg.telegram || cfg.discord || dry) tasks.push(job("community", chatWriter,
