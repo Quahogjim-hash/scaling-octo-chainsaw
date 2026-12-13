@@ -72,8 +72,16 @@ async function supabaseApi() {
   const me = await rpc("hm4_me");
   let channel = null, poll = null;
   return {
-    uid: me.id, me,
-    async refreshMe() { Object.assign(this.me, await rpc("hm4_me")); return this.me; },
+    get uid() { return me.id; }, me,
+    async refreshMe() { Object.assign(me, await rpc("hm4_me")); return me; },
+    account: () => rpc("hm4_account"),
+    createKey: () => rpc("hm4_create_key"),
+    async linkDevice(key) {
+      const r = await rpc("hm4_link_device", { p_key: key });
+      if (r?.error) throw new Error(r.error);
+      await this.refreshMe();
+      return r;
+    },
     myGroups: () => rpc("hm4_my_groups"),
     createGroup: (name, display, state, focus_time, tz) => rpc("hm4_create_group", { p_name: name, p_display_name: display, p_state: state, p_focus_time: focus_time, p_tz: tz }),
     joinGroup: (code, display) => rpc("hm4_join_group", { p_code: code, p_display_name: display }),
@@ -152,6 +160,9 @@ function demoApi() {
     async updateSchedule(gid, t, tz) { const d = db(); const g = d.groups.find((x) => x.id === gid); g.focus_time = t; g.tz = tz; save(d); },
     async draws(gid) { return db().draws.filter((x) => x.group_id === gid).sort((a, b) => b.session_date.localeCompare(a.session_date)); },
     async memberCount() { return 1; },
+    async account() { return { id: uid, premium: false, has_key: false, devices: 1, groups: db().groups.length }; },
+    async createKey() { throw new Error("Hive Keys need the live backend — demo mode is single-device."); },
+    async linkDevice() { throw new Error("Hive Keys need the live backend — demo mode is single-device."); },
     async oracle() { throw new Error("PREMIUM_REQUIRED"); },
     subscribe(gid, me, { onPresence }) {
       clearInterval(timer);
@@ -205,8 +216,10 @@ async function renderHome() {
     ${groups.length ? `<h2>Your groups</h2><div class="grouplist">${groups.map((g) => `<button class="ghost" data-g="${g.id}"><span>${esc(g.name)}</span><span class="muted">${esc(STATES[g.state]?.game || "")} · ${fmtTime(g.focus_time)}</span></button>`).join("")}</div>` : `<h1>Start a hivemind</h1><p>Create a group, invite your people, and focus together once a day.</p>`}
     <div class="tabs"><button class="${join ? "" : "on"}" data-t="create">Create group</button><button class="${join ? "on" : ""}" data-t="join">Join with code</button></div>
     <div class="card" id="pane"></div>
-    ${premiumCard()}`;
+    ${premiumCard()}
+    <div class="card" id="acct"><strong>🔑 Your account</strong><p class="muted" id="acctInfo">Loading…</p><div id="acctBody"></div></div>`;
   wirePremium();
+  wireAccount();
   const pane = $("#pane");
   const showCreate = () => {
     pane.innerHTML = `
@@ -391,6 +404,47 @@ document.addEventListener("visibilitychange", async () => {
     if (!was && api.me.premium) { toast("Premium active ★"); if (state.view === "home") render(); }
   }
 });
+
+// ---------- Account (Hive Key) ----------
+async function wireAccount(justMade) {
+  const info = $("#acctInfo"), body = $("#acctBody"); if (!info) return;
+  let a;
+  try { a = await api.account(); } catch (e) { info.textContent = "Couldn't load your account — try again in a moment."; return; }
+  if (!$("#acctInfo")) return;
+  const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
+  info.textContent = a.has_key
+    ? `Protected with a Hive Key · ${plural(a.devices, "device")} · ${plural(a.groups, "group")}${a.premium ? " · ★ Premium" : ""}`
+    : `Your groups${a.premium ? " and Premium" : ""} live only on this device right now. Create a Hive Key so you can get them back on a new phone.`;
+  body.innerHTML = `
+    ${justMade ? `<div class="keybox"><div class="muted">Your Hive Key — save it now. We can't show it again.</div>
+      <div class="hivekey" id="hk"></div>
+      <button class="small" id="copyKey">Copy key</button>
+      <p class="muted">Screenshot it or save it in your notes. Anyone with this key can use your account, so keep it private.</p></div>` : ""}
+    ${a.has_key ? `<button class="ghost" id="mkKey">Make a new Hive Key</button>` : `<button id="mkKey">Create my Hive Key</button>`}
+    <details ${a.has_key || a.groups ? "" : "open"}><summary>Already have a Hive Key? Use it on this device</summary>
+      <label for="keyIn">Hive Key</label>
+      <input id="keyIn" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="HIVE-XXXXX-XXXXX-XXXXX-XXXXX">
+      <button class="ghost" id="linkKey">Use this key</button>
+      <p class="muted">Anything on this device gets added to that account.</p>
+    </details>`;
+  if (justMade) {
+    $("#hk").textContent = justMade;
+    $("#copyKey").onclick = async () => {
+      try { await navigator.clipboard.writeText(justMade); toast("Hive Key copied"); }
+      catch { prompt("Copy your Hive Key:", justMade); }
+    };
+  }
+  $("#mkKey").onclick = async () => {
+    if (a.has_key && !confirm("Make a new Hive Key? Your old key will stop working. Devices already signed in stay signed in.")) return;
+    try { const k = await api.createKey(); wireAccount(k); } catch (e) { toast(e.message); }
+  };
+  $("#linkKey").onclick = async () => {
+    const k = $("#keyIn").value.trim(); if (!k) return toast("Enter your Hive Key");
+    const btn = $("#linkKey"); btn.disabled = true;
+    try { await api.linkDevice(k); toast("You're signed in on this device ✔"); render(); }
+    catch (e) { toast(e.message); btn.disabled = false; }
+  };
+}
 
 // ---------- Boot ----------
 async function boot() {
