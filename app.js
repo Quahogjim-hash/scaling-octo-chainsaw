@@ -355,7 +355,9 @@ async function loadOracle(gid) {
   const box = $("#oracle"); if (!box) return;
   const teaser = () => {
     box.innerHTML = `<strong>🔮 Hive Oracle</strong><p>Premium members get a mystical reading of the group's number every day — the vibe of each digit and a message for the crew.</p>` +
-      (CFG.PREMIUM_LINK && !DEMO ? `<a class="btn" href="${CFG.PREMIUM_LINK}?client_reference_id=${encodeURIComponent(api.uid)}" target="_blank" rel="noopener">Unlock with Premium · $2.99/mo</a>` : "");
+      (!DEMO ? `<button class="small" id="goPremium" style="width:100%;margin-top:8px">Try Premium free for 7 days</button>` : "");
+    const gp = box.querySelector("#goPremium");
+    if (gp) gp.onclick = () => { api.unsubscribe(); state.view = "home"; store.set("hm4_last", null); render(); setTimeout(() => $("#upgrade")?.scrollIntoView({ behavior: "smooth" }), 400); };
   };
   if (!api.me?.premium) return teaser();
   try {
@@ -382,21 +384,69 @@ async function share(data) {
 const shareGroup = () => share({ title: "Join my Hivemind 4 group", text: `Join "${state.group.name}" on Hivemind 4 — we focus together daily. Code ${state.group.code}:`, url: `${location.origin}${location.pathname}?join=${state.group.code}` });
 const shareNumber = (n) => share({ title: "Hivemind 4", text: `Our hivemind focused on ${n} today 🔮 #Hivemind4 #Pick4`, url: `${location.origin}${location.pathname}?join=${state.group.code}` });
 
-// ---------- Premium ----------
+// ---------- Premium (PayPal subscription: 7-day free trial, then $14.99/mo) ----------
+const PAYPAL_FN = CFG.SUPABASE_URL ? `${CFG.SUPABASE_URL}/functions/v1/hm4-paypal` : "";
+let paypalCfg = null, paypalSdk = null;
+async function getPaypalCfg() {
+  if (paypalCfg) return paypalCfg;
+  const r = await fetch(PAYPAL_FN, { headers: { apikey: CFG.SUPABASE_ANON_KEY } });
+  paypalCfg = await r.json(); return paypalCfg;
+}
+function loadPaypalSdk(clientId) {
+  return paypalSdk ??= new Promise((ok, fail) => {
+    const sc = document.createElement("script");
+    sc.src = `https://www.paypal.com/sdk/js?client-id=${encodeURIComponent(clientId)}&vault=true&intent=subscription&components=buttons`;
+    sc.onload = () => ok(window.paypal); sc.onerror = () => { paypalSdk = null; fail(new Error("PayPal didn't load — check your connection")); };
+    document.head.appendChild(sc);
+  });
+}
+async function paypalCall(action, extra = {}) {
+  const r = await fetch(PAYPAL_FN, { method: "POST", headers: { "Content-Type": "application/json", apikey: CFG.SUPABASE_ANON_KEY },
+    body: JSON.stringify({ action, token: store.get("hm4_token", ""), ...extra }) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || j.error) throw new Error(j.error || "Payment check failed");
+  return j;
+}
 function premiumCard() {
   if (!api?.me) return "";
-  if (api.me.premium) return `<div class="card"><span class="badge straight">★ PREMIUM</span> <span class="muted">Oracle + unlimited groups unlocked${api.me.premium_until ? ` · renews by ${String(api.me.premium_until).slice(0, 10)}` : ""}</span></div>`;
-  if (!CFG.PREMIUM_LINK || DEMO) return "";
-  return `<div class="card" id="upgrade"><strong>Hivemind 4 Premium · $2.99/mo</strong>
-    <p>🔮 A daily Hive Oracle reading of your group's number, unlimited groups (free runs 1), and a ★ badge. Cancel anytime.</p>
-    <a class="btn" id="buy" href="#" target="_blank" rel="noopener">Upgrade to Premium</a>
-    <button class="ghost" id="chk">I already paid — refresh</button></div>`;
+  if (api.me.premium) return `<div class="card" id="upgrade"><span class="badge straight">★ PREMIUM</span> <span class="muted">Oracle + unlimited groups unlocked${api.me.premium_until ? ` · paid through ${String(api.me.premium_until).slice(0, 10)}` : ""}</span>
+    <p class="muted">Manage or cancel anytime in <a href="https://www.paypal.com/myaccount/autopay/" target="_blank" rel="noopener">PayPal → Automatic payments</a>.</p></div>`;
+  if (DEMO) return "";
+  return `<div class="card" id="upgrade"><strong>Hivemind 4 Premium</strong>
+    <div class="price"><b>7 days free</b>, then $14.99/month</div>
+    <p>🔮 A daily Hive Oracle reading of your group's number, unlimited groups (free runs 1), and a ★ badge. Cancel anytime in PayPal before the trial ends and you pay nothing.</p>
+    <div id="pp-btn"><p class="muted">Loading PayPal…</p></div>
+    <button class="ghost" id="chk">I already subscribed — refresh</button></div>`;
 }
-function wirePremium() {
-  const buy = $("#buy");
-  if (buy) buy.href = `${CFG.PREMIUM_LINK}?client_reference_id=${encodeURIComponent(api.uid)}`;
+async function wirePremium() {
   const chk = $("#chk");
-  if (chk) chk.onclick = async () => { await api.refreshMe(); toast(api.me.premium ? "Premium active ★" : "Not active yet — give it a few seconds after paying"); if (api.me.premium) render(); };
+  if (chk) chk.onclick = async () => {
+    try { await paypalCall("refresh"); } catch {}
+    await api.refreshMe(); toast(api.me.premium ? "Premium active ★" : "No active subscription found on this account yet");
+    if (api.me.premium) render();
+  };
+  const box = $("#pp-btn"); if (!box || DEMO) return;
+  try {
+    const cfg = await getPaypalCfg();
+    if (!cfg.configured) { box.innerHTML = `<p class="muted">Premium checkout opens soon.</p>`; return; }
+    const paypal = await loadPaypalSdk(cfg.client_id);
+    if (!$("#pp-btn")) return;
+    box.innerHTML = "";
+    await paypal.Buttons({
+      style: { shape: "pill", color: "gold", layout: "vertical", label: "subscribe" },
+      createSubscription: (_d, actions) => actions.subscription.create({ plan_id: cfg.plan_id, custom_id: api.uid }),
+      onApprove: async (data) => {
+        box.innerHTML = `<p class="muted">Activating your Premium…</p>`;
+        try {
+          await paypalCall("activate", { subscription_id: data.subscriptionID });
+          await api.refreshMe(); toast("Welcome to Premium ★ — your 7-day trial has started");
+          render();
+          setTimeout(() => toast("Tip: create a Hive Key so you never lose Premium"), 3500);
+        } catch (e) { box.innerHTML = `<p class="muted"></p>`; box.firstChild.textContent = `${e.message}. Tap "refresh" below in a minute.`; }
+      },
+      onError: () => toast("PayPal hit a snag — please try again"),
+    }).render("#pp-btn");
+  } catch (e) { box.innerHTML = `<p class="muted"></p>`; box.firstChild.textContent = e.message; }
 }
 document.addEventListener("visibilitychange", async () => {
   if (document.visibilityState === "visible" && api?.me && !api.me.premium && !DEMO) {
@@ -452,6 +502,7 @@ async function boot() {
   state.view = "loading"; render();
   try { api = DEMO ? demoApi() : await supabaseApi(); }
   catch (e) { state.view = "error"; state.error = e.message; return render(); }
+  if (!DEMO && PAYPAL_FN) paypalCall("refresh").then(async (r) => { if (r?.ok) { const was = api.me.premium; await api.refreshMe(); if (was !== api.me.premium && state.view === "home") render(); } }).catch(() => {});
   const last = store.get("hm4_last", null);
   const groups = await api.myGroups().catch(() => []);
   const g = groups.find((x) => x.id === last);

@@ -19,10 +19,13 @@ To add a state, add it to `STATES` in `app.js` **and** to the `state in (...)` c
 
 ## What's live
 - **Backend:** Supabase project `nkemjpghqwhibaieakml` in the free org "Sully's Apps", `hm4_*` tables and RPCs. Identity is a random device token, so no Supabase Auth settings are needed.
-- **Payments:** Stripe product "Hivemind 4 Premium" at $2.99/mo (Stripe Tax on, SaaS personal-use code). Payment link: https://buy.stripe.com/9B65kw1Ia9bc9k0aieco00k
+- **Payments:** PayPal subscription, 7-day free trial then $14.99/mo (edge function `hm4-paypal`). It needs the secrets `PAYPAL_CLIENT_ID` and `PAYPAL_CLIENT_SECRET` from a **Live** PayPal developer app on a Business account. The product, plan and webhook are created automatically on first load. The old Stripe setup is retired.
 - **Webhook:** edge function `hm4-stripe-webhook`, which activates, renews and cancels Premium. It needs the secret `HM4_STRIPE_WEBHOOK_SECRET` set in Supabase → Edge Functions → Secrets (project nkemjpghqwhibaieakml). The value is the signing secret of the "Hivemind 4 Premium" endpoint in Stripe → Developers → Webhooks.
 
 - **Hive Oracle (Premium):** edge function `hm4-oracle` calls Kimi K3 (`api.moonshot.ai`), caching one reading per group per day in `hm4_oracles`. It needs the secret `HM4_KIMI_API_KEY`. Optional overrides: `HM4_KIMI_MODEL` and `HM4_KIMI_URL`.
+
+- **Accounts:** the Hive Key (`HIVE-XXXXX-…`) is a 100-bit recovery code; only its hash is stored. Using it on another device merges that device's groups and Premium into the account. Wrong guesses are limited to 10 per hour per device.
+- **Promo team:** edge function `hm4-promo`, run 3x a day by `.github/workflows/promo.yml`. See that file for the keys it uses.
 
 ## Deploy the site (static)
 - GitHub Pages: push this folder to a repo and turn on Pages (from the `main` branch, at the root).

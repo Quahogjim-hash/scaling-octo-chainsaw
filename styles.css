@@ -72,3 +72,5 @@ details{margin-top:12px}
 details summary{cursor:pointer;color:var(--accent2);font-size:14px;padding:6px 0}
 .keybox{background:var(--bg2);border:1px dashed var(--gold);border-radius:12px;padding:12px;margin:10px 0}
 .hivekey{font-family:ui-monospace,Menlo,monospace;font-size:19px;font-weight:700;color:var(--gold);letter-spacing:1px;margin:8px 0;word-break:break-all;user-select:all;-webkit-user-select:all}
+.price{font-size:15px;margin:6px 0 2px;color:var(--gold)}
+#pp-btn{margin-top:12px;min-height:50px}
